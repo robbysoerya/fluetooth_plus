@@ -1,3 +1,25 @@
+## 2.0.0
+
+- **Breaking / Packaging**:
+  - Added canonical `package:fluetooth_plus/fluetooth_plus.dart` library entrypoint (`fluetooth.dart` retained as `@Deprecated` re-export).
+  - Removed external `permission_handler` dependency; Android 12+ (`BLUETOOTH_CONNECT`) runtime permission checks and prompts are now handled natively.
+  - Updated minimum constraints to Dart `^3.5.0`, Flutter `>=3.24.0`, Android `compileSdk 36` / `AGP 8.11` / Java 17 (`minSdk 21`), and iOS `13.0+`.
+  - Renamed native plugin namespace/classes (`dev.robbysoerya.fluetooth_plus.FluetoothPlusPlugin`) to prevent symbol collisions with upstream `fluetooth`.
+- **Features**:
+  - Adopted `plugin_platform_interface` (`FluetoothPlatform` & `MethodChannelFluetooth`) for first-class testability and Wasm-safe platform checks.
+  - Added reactive `events`, `connectionEvents`, and `adapterStateStream` via `EventChannel` (including Android `ACTION_ACL_DISCONNECTED` and adapter state broadcasts).
+  - Added typed `FluetoothException` and `FluetoothErrorCode` mapping.
+  - Added configurable `scanDuration` in `getAvailableDevices()`, connection `timeout` in `connect()`, and optional `chunkSize` / `chunkDelay` write pacing in `sendBytes()`.
+  - Added `hasPermissions()`, `requestPermissions()`, and `getConnectedDevices()` (with `@Deprecated` `getConnectedDevice()` alias).
+  - Added Swift Package Manager (`Package.swift`) and Apple Privacy Manifest (`PrivacyInfo.xcprivacy`) support alongside CocoaPods on iOS.
+- **Bug Fixes**:
+  - **iOS**: Fixed broken `connect()` return payload, double-invoked `isConnected()` callback, `DeferredExecutor` deadlocks, concurrent CoreBluetooth queue races, service discovery races, multi-device state wipes, and unchunked `.withoutResponse` writes.
+  - **Android**: Fixed off-UI-thread `MethodChannel.Result` completions, `Throwable` codec crash in `result.error`, UI-thread blocking `disconnect()` calls, RFCOMM socket descriptor leaks, nullable `BluetoothDevice.name` / `BluetoothAdapter` NPEs, and missing `connect()` permission checks.
+
+## 1.0.1
+
+- Updated library name and package metadata for pub.dev publication.
+
 ## 1.0.0
 
 - Forked from [fluetooth](https://github.com/youtaplibrary/fluetooth)

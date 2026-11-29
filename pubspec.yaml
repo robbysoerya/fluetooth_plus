@@ -1,29 +1,34 @@
 name: fluetooth_plus
-description: Flutter library for sending bytes to Bluetooth devices.
-version: 1.0.1
+description: Flutter plugin for discovering, connecting, and sending raw bytes to Bluetooth devices (such as ESC/POS thermal printers) on Android and iOS.
+version: 2.0.0
 repository: https://github.com/robbysoerya/fluetooth_plus
 issue_tracker: https://github.com/robbysoerya/fluetooth_plus/issues
+topics:
+  - bluetooth
+  - printer
+  - esc-pos
+  - ble
+  - hardware
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=2.2.3"
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  permission_handler: ">=11.3.1 <12.0.0"
+  plugin_platform_interface: ^2.1.8
 
 dev_dependencies:
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
-  flutter_lints: ^1.0.0
 
 flutter:
-  
   plugin:
     platforms:
       android:
-        package: app.iandis.fluetooth
-        pluginClass: FluetoothPlugin
+        package: dev.robbysoerya.fluetooth_plus
+        pluginClass: FluetoothPlusPlugin
       ios:
-        pluginClass: FluetoothPlugin
+        pluginClass: FluetoothPlusPlugin

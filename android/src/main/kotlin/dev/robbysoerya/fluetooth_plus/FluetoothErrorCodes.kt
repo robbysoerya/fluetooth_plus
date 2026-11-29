@@ -1,0 +1,13 @@
+package dev.robbysoerya.fluetooth_plus
+
+internal object FluetoothErrorCodes {
+    const val PERMISSION_DENIED = "FLUETOOTH_PERMISSION_DENIED"
+    const val UNAVAILABLE = "FLUETOOTH_UNAVAILABLE"
+    const val DEVICE_NOT_FOUND = "FLUETOOTH_DEVICE_NOT_FOUND"
+    const val NOT_CONNECTED = "FLUETOOTH_NOT_CONNECTED"
+    const val CONNECT_ERROR = "FLUETOOTH_CONNECT_ERROR"
+    const val WRITE_ERROR = "FLUETOOTH_WRITE_ERROR"
+    const val INVALID_ARGUMENT = "FLUETOOTH_INVALID_ARGUMENT"
+    const val TIMEOUT = "FLUETOOTH_TIMEOUT"
+    const val UNKNOWN = "FLUETOOTH_ERROR"
+}
