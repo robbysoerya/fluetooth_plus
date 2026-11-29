@@ -1,85 +1,132 @@
-A Flutter library for sending bytes to Bluetooth devices. Available on Android and iOS.
+# fluetooth_plus
 
-## Android Setup
-This library is only compatible for Android SDK 21+, so we need this in **android/app/build.gradle**
-```
-Android {
-  defaultConfig {
-     minSdkVersion 21
-```
-## iOS Setup
-This library needs Bluetooth permissions on iOS, so we need this in **ios/Runner/Info.plist**
-```
-...
+A Flutter plugin for discovering, connecting to, and sending raw bytes to Bluetooth devices (such as ESC/POS thermal receipt printers) on **Android** and **iOS**.
+
+## Platform Transport Overview
+
+> **Important:** Android and iOS use different underlying Bluetooth transports due to Apple's MFi restrictions on Classic Serial Port Profile (SPP).
+
+| Platform | Transport | Device Discovery | Device ID Format |
+|---|---|---|---|
+| **Android** | **Bluetooth Classic (RFCOMM / SPP)** (`00001101-0000-1000-8000-00805F9B34FB`) | Reads system-paired (`bonded`) devices | MAC Address (`AA:BB:CC:DD:EE:FF`) |
+| **iOS** | **CoreBluetooth (BLE GATT)** | Scans nearby BLE peripherals & discovers writable GATT characteristics | UUID (`XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`) |
+
+If your app targets **both** Android and iOS with the same printer model, choose a **dual-mode (Classic + BLE)** thermal printer.
+
+---
+
+## Setup
+
+### Android
+- **Minimum SDK**: `minSdk = 21` (Android 5.0+).
+- The plugin automatically declares and merges the required manifest permissions:
+  - `BLUETOOTH` & `BLUETOOTH_ADMIN` (`maxSdkVersion="30"`)
+  - `BLUETOOTH_CONNECT` (Android 12 / API 31+)
+- Runtime `BLUETOOTH_CONNECT` permission prompts are handled natively by `fluetooth_plus`—no external permission plugin is required.
+
+### iOS
+- **Minimum Deployment Target**: iOS `13.0+` (supports both **CocoaPods** and **Swift Package Manager**).
+- Add `NSBluetoothAlwaysUsageDescription` to `ios/Runner/Info.plist`:
+
+```xml
 <key>NSBluetoothAlwaysUsageDescription</key>
-<string>Need BLE permission for connecting to BLE devices</string>
-<key>NSBluetoothPeripheralUsageDescription</key>
-<string>Need BLE permission for retrieving BLE devices info</string>
-...
+<string>Bluetooth is used to connect and send print data to your thermal printer.</string>
 ```
-# Examples
-We'll need [esc_pos_gen](https://pub.dev/packages/esc_pos_gen) for this example.
 
-First prepare a bill to be printed.
+---
+
+## Usage
+
 ```dart
-...
-final List<PosComponent> components = <PosComponent>[
-    const PosText.center('My Store'),
-    const PosSeparator(),
-    PosListComponent.builder(
-    count: 20,
-    builder: (int i) {
-        return PosListComponent(
-        <PosComponent>[
-            PosRow.leftRightText(
-            leftText: 'Product $i',
-            leftTextStyles: const PosStyles.defaults(),
-            rightText: 'USD $i',
-            ),
-            PosRow.leftRightText(
-            leftText: '1 x USD $i',
-            leftTextStyles: const PosStyles.defaults(
-                fontType: PosFontType.fontB,
-            ),
-            rightText: 'USD $i',
-            rightTextStyles: const PosStyles.defaults(
-                align: PosAlign.right,
-                fontType: PosFontType.fontB,
-            ),
-            ),
-        ],
-        );
-    },
-    ),
-    const PosSeparator(),
-    PosBarcode.code128('{A12345'.split('')),
-    const PosSeparator(),
-    const PosFeed(1),
-    const PosCut(),
-];
+import 'package:fluetooth_plus/fluetooth_plus.dart';
 
-final Paper paper = Paper(
-    generator: generator,
-    components: components,
+final fluetooth = Fluetooth.instance;
+
+// 1. Check availability & permissions
+final bool available = await fluetooth.isAvailable;
+
+// 2. Discover devices (paired devices on Android; 3s BLE scan on iOS)
+final List<FluetoothDevice> devices = await fluetooth.getAvailableDevices(
+  scanDuration: const Duration(seconds: 3),
 );
-...
+
+// 3. Connect to a printer (supports multiple simultaneous printers)
+final FluetoothDevice printer = await fluetooth.connect(
+  devices.first.id,
+  timeout: const Duration(seconds: 10),
+);
+
+// 4. Send raw bytes (e.g. ESC/POS commands)
+await fluetooth.sendBytes(
+  <int>[0x1B, 0x40, ...], // ESC @ + receipt payload
+  printer.id,
+  // Optional: throttle writes for printers with small receive buffers
+  chunkSize: 256,
+  chunkDelay: const Duration(milliseconds: 10),
+);
+
+// 5. Disconnect a single printer or all printers
+await fluetooth.disconnectDevice(printer.id);
+await fluetooth.disconnect();
 ```
 
-Retrieve available bluetooth devices.
+### Reactive Connection & Adapter Streams
+
+Listen for unexpected printer disconnects (power-off / out-of-range) and host Bluetooth adapter changes:
+
 ```dart
-final List<FluetoothDevice> devices = await Fluetooth().getAvailableDevices();
+fluetooth.connectionEvents.listen((FluetoothConnectionEvent event) {
+  print('${event.device.name}: ${event.state.name} (${event.errorMessage ?? "ok"})');
+});
+
+fluetooth.adapterStateStream.listen((FluetoothAdapterState state) {
+  print('Bluetooth adapter: ${state.name}');
+});
 ```
 
-Connect to a printer.
+### Error Handling
+
+All native failures throw a typed `FluetoothException` with a `FluetoothErrorCode`:
+
 ```dart
-...
-final FluetoothDevice printer = devices.first;
-await Fluetooth().connect(printer.id);
+try {
+  await fluetooth.connect(deviceId);
+} on FluetoothException catch (e) {
+  switch (e.code) {
+    case FluetoothErrorCode.permissionDenied:
+      // Guide user to app settings
+      break;
+    case FluetoothErrorCode.timeout:
+    case FluetoothErrorCode.connectionFailed:
+      // Prompt user to check printer power
+      break;
+    default:
+      print('Bluetooth error: ${e.message}');
+  }
+}
 ```
 
-Prints the bill to the printer
+### Unit Testing in Your App
+
+`fluetooth_plus` uses `plugin_platform_interface`. Override `FluetoothPlatform.instance` in tests:
+
 ```dart
-...
-await Fluetooth().sendBytes(paper.bytes);
-...
+class FakeFluetoothPlatform extends FluetoothPlatform
+    with MockPlatformInterfaceMixin {
+  @override
+  Future<bool> get isAvailable async => true;
+}
+
+setUp(() {
+  FluetoothPlatform.instance = FakeFluetoothPlatform();
+});
 ```
+
+---
+
+## Migrating from `1.x` to `2.0.0`
+
+1. **Import path**: Change `import 'package:fluetooth_plus/fluetooth.dart';` to `import 'package:fluetooth_plus/fluetooth_plus.dart';` (`fluetooth.dart` remains as a deprecated re-export).
+2. **Pluralized getter**: Replace `getConnectedDevice()` with `getConnectedDevices()` (`getConnectedDevice()` remains as a deprecated alias).
+3. **Typed exceptions**: Catch `FluetoothException` instead of raw `PlatformException`.
+4. **Removed transitive `permission_handler` dependency**: If your app imported `permission_handler` transitively through `fluetooth_plus`, declare it directly in your app's `pubspec.yaml`.

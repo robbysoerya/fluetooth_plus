@@ -1,30 +1,22 @@
-name: fluetooth_example
-description: Demonstrates how to use the fluetooth plugin.
-version: 1.0.1
-publish_to: 'none' 
+name: fluetooth_plus_example
+description: Demonstrates how to discover, connect, monitor, and print bytes with fluetooth_plus.
+version: 2.0.0
+publish_to: "none"
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ^3.5.0
 
 dependencies:
-  esc_pos_gen: ^3.2.0
+  fluetooth_plus:
+    path: ../
   flutter:
     sdk: flutter
 
-  fluetooth_plus:
-    path: ../
-  image: ^3.1.0
-  shared_preferences: 2.2.2
-
 dev_dependencies:
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
-  
-  flutter_lints: ^1.0.0
+  plugin_platform_interface: ^2.1.8
 
 flutter:
-
   uses-material-design: true
-
-  assets:
-    - assets/

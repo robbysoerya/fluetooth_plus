@@ -1,4 +1,7 @@
-library fluetooth;
+@Deprecated(
+  'Import package:fluetooth_plus/fluetooth_plus.dart instead. '
+  'This legacy entrypoint will be removed in a future major release.',
+)
+library;
 
-export 'src/fluetooth.dart';
-export 'src/fluetooth_device.dart';
+export 'fluetooth_plus.dart';

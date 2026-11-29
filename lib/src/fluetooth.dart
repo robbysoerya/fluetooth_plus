@@ -1,44 +1,102 @@
 import 'fluetooth_device.dart';
-import 'fluetooth_impl.dart' if (dart.library.html) 'fluetooth_unimpl.dart';
+import 'fluetooth_event.dart';
+import 'fluetooth_platform_interface.dart';
 
-abstract class Fluetooth {
-  factory Fluetooth() = FluetoothImpl;
+/// High-level facade for discovering, connecting, and sending raw bytes to
+/// Bluetooth peripherals on Android and iOS.
+///
+/// ### Platform Transport Differences
+/// - **Android**: Uses **Bluetooth Classic (RFCOMM / SPP)** (`00001101-0000-1000-8000-00805F9B34FB`)
+///   with devices already paired in Android system settings.
+/// - **iOS**: Uses **CoreBluetooth (BLE GATT)** by scanning nearby peripherals
+///   and writing to a discovered writable characteristic.
+class Fluetooth {
+  factory Fluetooth() => instance;
 
-  Future<FluetoothDevice> connect(String deviceId);
+  const Fluetooth._();
 
-  /// Since both Android and iOS have different flow of getting
-  /// BT devices, these separated sections will describe briefly of
-  /// what happens when using [getAvailableDevices] on each platforms.
+  /// Singleton entry point for `fluetooth_plus`.
+  static const Fluetooth instance = Fluetooth._();
+
+  FluetoothPlatform get _platform => FluetoothPlatform.instance;
+
+  /// Whether Bluetooth is currently available, powered on, and authorized.
+  Future<bool> get isAvailable => _platform.isAvailable;
+
+  /// Checks whether required Bluetooth runtime permissions are granted.
+  Future<bool> hasPermissions() => _platform.hasPermissions();
+
+  /// Requests required Bluetooth runtime permissions from the user if needed.
+  Future<bool> requestPermissions() => _platform.requestPermissions();
+
+  /// Returns available Bluetooth devices.
   ///
-  /// ### Android
-  /// The simplest flow out of the two platforms. This simply performs:
-  /// - calls `BluetoothAdapter.getBondedDevices`,
-  /// - converts the result into a [Map],
-  /// - then converted into a list of [FluetoothDevice]s.
+  /// - **Android**: Returns paired (bonded) Bluetooth devices (`scanDuration` is ignored).
+  /// - **iOS**: Scans for nearby BLE peripherals for [scanDuration] (defaults to 3 seconds).
+  Future<List<FluetoothDevice>> getAvailableDevices({
+    Duration scanDuration = const Duration(seconds: 3),
+  }) {
+    return _platform.getAvailableDevices(scanDuration: scanDuration);
+  }
+
+  /// Connects to [deviceId] within [timeout].
   ///
-  /// ### iOS
-  /// A bit more flow on this one. This performs:
-  /// - calls `CBCentralManager.scanForPeripherals`,
-  /// - stores every discovered peripherals into an array,
-  /// - calls `CBCentralManager.stopScan` after 1 second of scanning,
-  /// - converts the result into a [Map],
-  /// - then converted into a list of [FluetoothDevice]s
-  Future<List<FluetoothDevice>> getAvailableDevices();
+  /// On iOS, completes only after writable BLE characteristics are discovered
+  /// and ready to accept bytes.
+  Future<FluetoothDevice> connect(
+    String deviceId, {
+    Duration timeout = const Duration(seconds: 10),
+  }) {
+    return _platform.connect(deviceId, timeout: timeout);
+  }
 
-  Future<bool> isConnected(String deviceId);
+  /// Returns `true` if [deviceId] is currently connected.
+  Future<bool> isConnected(String deviceId) => _platform.isConnected(deviceId);
 
-  /// Checks if Bluetooth is available on the device.
+  /// Returns all currently connected Bluetooth devices.
+  Future<List<FluetoothDevice>> getConnectedDevices() =>
+      _platform.getConnectedDevices();
+
+  /// Legacy alias for [getConnectedDevices].
+  @Deprecated('Use getConnectedDevices() instead.')
+  Future<List<FluetoothDevice>> getConnectedDevice() => getConnectedDevices();
+
+  /// Sends raw [bytes] to the connected device [deviceId].
   ///
-  /// Returns
-  /// * `true` if available
-  /// * `false` if not available/unsupported/unauthorized
-  Future<bool> get isAvailable;
+  /// Optionally specify [chunkSize] and [chunkDelay] to pace writes for
+  /// thermal printers with small receive buffers.
+  Future<void> sendBytes(
+    List<int> bytes,
+    String deviceId, {
+    int? chunkSize,
+    Duration chunkDelay = Duration.zero,
+  }) {
+    return _platform.sendBytes(
+      bytes,
+      deviceId,
+      chunkSize: chunkSize,
+      chunkDelay: chunkDelay,
+    );
+  }
 
-  Future<List<FluetoothDevice>> getConnectedDevice();
+  /// Disconnects a specific [deviceId].
+  Future<void> disconnectDevice(String deviceId) =>
+      _platform.disconnectDevice(deviceId);
 
-  Future<void> sendBytes(List<int> bytes, String deviceId);
+  /// Disconnects all connected Bluetooth devices.
+  Future<void> disconnect() => _platform.disconnect();
 
-  Future<void> disconnect();
+  /// Broadcast stream of all adapter and device connection events.
+  Stream<FluetoothEvent> get events => _platform.events;
 
-  Future<void> disconnectDevice(String deviceId);
+  /// Filtered broadcast stream of peripheral connection state changes.
+  Stream<FluetoothConnectionEvent> get connectionEvents =>
+      events.where((FluetoothEvent e) => e is FluetoothConnectionEvent).cast();
+
+  /// Filtered broadcast stream of host Bluetooth adapter state changes.
+  Stream<FluetoothAdapterState> get adapterStateStream => events
+      .where((FluetoothEvent e) => e is FluetoothAdapterStateEvent)
+      .map<FluetoothAdapterState>(
+        (FluetoothEvent e) => (e as FluetoothAdapterStateEvent).state,
+      );
 }
